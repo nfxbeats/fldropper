@@ -1,5 +1,5 @@
 {
-  "catalog_revision": 17,
+  "catalog_revision": 18,
   "preset_name_history": [
     "Fruity Wrapper - Gtr Lead1",
     "Fruity Wrapper - Strum GS-2",
@@ -56,6 +56,18 @@
       ],
       "root": "shared_data",
       "path": "ZGameEditor Visualizer/Effects",
+      "enabled": true,
+      "automatic": true
+    },
+    {
+      "id": "zge-fonts",
+      "name": "ZGameEditor HUD fonts",
+      "extensions": [
+        ".ttf",
+        ".zfo"
+      ],
+      "root": "fl_install",
+      "path": "Plugins/Fruity/Effects/ZGameEditor Visualizer/Effects/HUD/fonts",
       "enabled": true,
       "automatic": true
     },

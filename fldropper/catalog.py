@@ -38,4 +38,8 @@ FXP_PLUGIN_IDS = {b"SawW": ("PoiZone", "generator")}
 FXP_ID_ALIASES = {b"H4M9": b"g7U0"}
 
 
-CATALOG_REVISION = 17
+# Verified in installed FL Studio 2024/2025/2026 HUD Text.zgeproj:
+# FontDir = FLPluginPath + "Effects/HUD/fonts/"; filter: "*.ttf;*.zfo".
+HUD_FONT_PATH = "Plugins/Fruity/Effects/ZGameEditor Visualizer/Effects/HUD/fonts"
+
+CATALOG_REVISION = 18

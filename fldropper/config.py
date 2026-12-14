@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from .catalog import CATALOG_REVISION, PLUGIN_PRESETS, CHANNEL_PRESETS, PLUGIN_EXTENSIONS
+from .catalog import CATALOG_REVISION, HUD_FONT_PATH, PLUGIN_PRESETS, CHANNEL_PRESETS, PLUGIN_EXTENSIONS
 
 
 class ConfigError(ValueError):
@@ -75,6 +75,7 @@ def default_config() -> Config:
         Destination("hardware", "MIDI hardware scripts", [".py"], "user_data", "Settings/Hardware"),
         Destination("zge", "ZGameEditor objects (.zgeproj)", [".zgeproj"], "shared_data",
                     "ZGameEditor Visualizer/Effects"),
+        Destination("zge-fonts", "ZGameEditor HUD fonts", [".ttf", ".zfo"], "fl_install", HUD_FONT_PATH),
         Destination("visualizer", "Visualizer plugin presets", [".fst"], "user_data",
                     "Presets/Plugin presets/Effects/ZGameEditor Visualizer"),
         Destination("channel-presets", "Channel presets", [".fst"], "user_data", "Presets/Channel presets"),
@@ -377,6 +378,10 @@ def load(path: Path) -> Config:
                         d.path = "Presets/Plugin presets/Generators/" + new
             if isinstance(config.extra.get("preset_name_history"), list):
                 config.extra["preset_name_history"] = list(dict.fromkeys(new if n == old else n for n in config.extra["preset_name_history"]))
+            config.extra["catalog_revision"] = CATALOG_REVISION
+        if revision < 18:
+            if not any(d.id == "zge-fonts" for d in config.destinations):
+                config.destinations.extend(d for d in default_config().destinations if d.id == "zge-fonts")
             config.extra["catalog_revision"] = CATALOG_REVISION
         return config
     except (ValueError, TypeError, KeyError, OSError) as exc:

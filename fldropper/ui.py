@@ -1234,11 +1234,13 @@ class MainWindow(QMainWindow):
                                  (p.source == self.last_dropped_path.parent and Path(self.last_dropped_path.name) in p.planned_files))
                              and (p.plugin_name or p.has_scripts)))
                 plugin = ", ".join(names) or None
-            label = "Score/MIDI file" if self.last_dropped_path.suffix.casefold() in (".fsc", ".mid", ".midi") else plugin or "Plugin not identified"
+            label = "Score/MIDI file" if self.last_dropped_path.suffix.casefold() in (".fsc", ".mid", ".midi") else plugin or "File"
             if self.last_dropped_path.suffix.casefold() == ".chenv":
                 label = "Channel envelope"
             elif self.last_dropped_path.suffix.casefold() == ".vst3":
                 label = "VST3 plugin"
+            elif self.last_dropped_path.suffix.casefold() in (".ttf", ".zfo"):
+                label = "HUD font"
             self.last_drop_label.setText(f"{label}: {self.last_dropped_path.name}")
             self.last_drop_label.setToolTip(self.last_drop_label.text())
         if isinstance(result, Exception):

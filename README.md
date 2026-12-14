@@ -115,6 +115,8 @@ Paths verified against [Steinberg's VST3 plug-in locations](https://steinbergmed
 
 Close FL Dropper and update or replace the downloaded app files, keeping your `config.json` to preserve settings. On Windows, rerun **setup.bat**, then launch with the desktop shortcut or **run.bat**. On macOS, rerun `bash setup.command`, then open **FL Dropper.app**.
 
+Updates add **ZGameEditor HUD fonts** as a default destination for `.ttf` and `.zfo`. Auto Detect routes these files to `Plugins/Fruity/Effects/ZGameEditor Visualizer/Effects/HUD/fonts` inside your selected **FL Studio Install Folder**. Existing install-folder detection supplies the base; if several installations are found, choose one in Settings. The destination follows changes to that base folder and remains editable. Existing settings are preserved, and a font destination you later delete stays deleted. These are HUD fonts; `.otf` is not included and fonts are not registered with Windows.
+
 ## Your settings
 
 Folders, destinations, and preferences are saved in **config.json in the app folder**. Each copy of FL Dropper has its own settings.

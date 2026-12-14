@@ -21,6 +21,8 @@ htmlcov/
 !/tests/test_build_trigger.py
 !/tests/test_discovery.py
 !/tests/test_zge.py
+!/tests/test_fonts.py
+!/tests/test_import_labels.py
 /reports/
 /tools/
 /sample-fst/
