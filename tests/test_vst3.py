@@ -82,8 +82,9 @@ def test_upgrade_preserves_settings_retries_and_remembers_deletion(tmp_path):
     save(config, path)
     config = load(path)
     assert vst3.add_missing_destinations(config, [Destination(route.id, "Original", [".vst3"], path=str(tmp_path))]) == []
-    assert config.destinations[0].path.endswith("custom")
-    assert not config.destinations[0].enabled
+    saved_route = next(d for d in config.destinations if d.id == route.id)
+    assert saved_route.path.endswith("custom")
+    assert not saved_route.enabled
     assert config.last_selection == route.id
     assert config.extra["future_field"] == {"preserve": True}
     config.destinations.clear()

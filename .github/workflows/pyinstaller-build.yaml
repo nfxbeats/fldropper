@@ -68,3 +68,28 @@ jobs:
             .github/packaging/build/**/*.txt
             .github/packaging/build/**/*.html
           if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub Release
+    needs: [check-version, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download the three app ZIPs without extracting them
+        uses: actions/download-artifact@v8
+        with:
+          pattern: FLDropper-*.zip
+          path: release-assets
+          merge-multiple: true
+          skip-decompress: true
+      - name: Create release with downloads and release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/packaging/release.py

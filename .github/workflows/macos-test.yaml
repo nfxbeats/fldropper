@@ -42,7 +42,7 @@ jobs:
           test ! -e .venv/broken-marker
           test -f "$RUNNER_TEMP/fldropper-outside/marker"
           cmp config.json "$RUNNER_TEMP/config-before.json"
-          .venv/bin/python -c 'import sys, pip, PySide6, pyflp, fldropper; assert sys.version_info >= (3, 12)'
+          .venv/bin/python -c 'import sys, pip, PySide6, fltools, fldropper; assert sys.version_info >= (3, 12)'
       - name: Reuse a healthy environment
         run: |
           printf 'keep healthy environment' > .venv/reuse-marker

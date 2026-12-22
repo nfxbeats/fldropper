@@ -96,10 +96,9 @@ def test_font_upgrade_keeps_existing_customized_destination(tmp_path):
     assert [d.to_dict() for d in upgraded.destinations if d.id == "zge-fonts"] == [destination.to_dict()]
 
 
-def test_shipped_defaults_and_fresh_install_include_fonts(tmp_path):
+def test_example_and_generated_config_include_fonts(tmp_path):
     root = Path(__file__).resolve().parents[1]
-    for config in (load(root / "example-config.json"), load(root / "fldropper/defaults.json"),
-                   load(tmp_path / "new config.json")):
+    for config in (load(root / "example-config.json"), load(tmp_path / "new config.json")):
         assert fonts(config).to_dict() == fonts(default_config()).to_dict()
         assert not any(config.roots.values())
 

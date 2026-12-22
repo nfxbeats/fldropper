@@ -23,6 +23,13 @@ htmlcov/
 !/tests/test_zge.py
 !/tests/test_fonts.py
 !/tests/test_import_labels.py
+!/tests/test_fst.py
+!/tests/test_fltools_paths.py
+!/tests/test_fltools_fxp.py
+!/tests/test_config_defaults.py
+!/tests/test_ui.py
+!/tests/test_release.py
+/release-assets/
 /reports/
 /tools/
 /sample-fst/

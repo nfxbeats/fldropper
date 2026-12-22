@@ -18,17 +18,23 @@ QApplication.setApplicationName("FLDropper")
 config.default_config_path = packaged_config_path
 
 if "--packaging-smoke-test" in sys.argv:
-    import pyflp
+    from fltools import inspect_bytes, FLPaths
     from tempfile import TemporaryDirectory
     from fldropper.branding import APP_IMAGE
     from fldropper.ui import MainWindow, create_application
     app = create_application()
+    assert inspect_bytes(b"").reason
+    assert FLPaths().location("preset-sytrus") is None
     assert APP_IMAGE.is_file(), "Missing packaged artwork"
-    assert (Path(config.__file__).parent / "defaults.json").is_file()
     with TemporaryDirectory() as temporary:
-        window = MainWindow(config_path=Path(temporary) / "config.json")
+        config_path = Path(temporary) / "config.json"
+        generated = config.load(config_path)
+        assert any(d.id == "zge-fonts" for d in generated.destinations)
+        assert any(d.id == "preset-albino3" for d in generated.destinations)
+        window = MainWindow(config_path=config_path)
         window.show()
         app.processEvents()
+        assert config_path.is_file(), "Missing generated configuration"
         window.close()
 else:
     from fldropper.ui import main

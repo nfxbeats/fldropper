@@ -2,9 +2,13 @@
 
 Producer: **Nelson Fernandez Jr. (NFX @ Warbeats)**
 
+**[Download FL Dropper for Windows or macOS](https://github.com/nfxbeats/fldropper/releases)**
+
+Open a release and choose your platform's **FLDropper ZIP** under **Assets**. Extract it and launch the app; Python and setup scripts are not required. GitHub's **Code → Download ZIP** and **Source code** links contain development files. The source installation instructions below are for running or developing the Python project.
+
 Drop FL Studio presets, samples, scripts, projects, folders, or ZIP files into one small window and copy them to the right place. FL Dropper keeps your original files and archives unchanged.
 
-## Install on Windows
+## Run from source on Windows
 
 1. Download this repository and extract the ZIP, or clone it. Keep the entire folder together in a writable location, such as your Documents folder.
 2. Double-click **setup.bat**. Internet access is needed to install dependencies.
@@ -17,7 +21,7 @@ Setup installs everything the app needs. If setup needs repair, close FL Dropper
 
 Setup also creates or refreshes the desktop shortcut. If you move the app folder, rerun **setup.bat** to update it. Keep the icon and other app files together in that folder. If shortcut creation fails, **run.bat** remains available.
 
-## Install on macOS (experimental)
+## Run from source on macOS (experimental)
 
 1. Download and extract the repository into a writable folder. Keep the entire folder together, including **FL Dropper.app** and the `scripts` folder.
 2. Open Terminal, type `cd `, drag the extracted app folder into Terminal, and press Return.
@@ -62,7 +66,7 @@ Prefer user-data destinations for your own presets so they carry over when you u
 ## Usage of FL Dropper
 
 1. Leave the destination dropdown on **Auto Detect**, or select a destination yourself.
-2. Drop files, folders, or ZIP archives onto **Drop files here**. You can also click the panel to select files.
+2. Drop files, folders, or ZIP archives onto **Drop files or folders here**. You can also click the panel to select files.
 3. Review any destination choices or folder/ZIP import summary, then confirm.
 
 <img src="docs/images/FL_Dropper_Main_Window.png" alt="FL Dropper Window" width="480">
@@ -75,19 +79,19 @@ Drop a complete folder or ZIP when presets or scripts need companion files such 
 
 For scores and MIDI files, choose an existing Scores subfolder or create one when prompted.
 
-The highlighted text shows the last dropped filename and plugin. The status line reports the results; click its caret to see individual file details. Use the **folder icon** to open the destination.
+The highlighted text appears after a drop and shows the filename and plugin. Progress and **Cancel** appear while work is running. The status line reports the results; **Details…** opens individual file details in a separate dialog. After files are copied, **Open folder** opens the import destination. The main window stays the same size.
 
 ### Duplicate filenames
 
 If a destination already contains a file with the same name, choose **Replace**, **Skip**, **Keep both**, or **Cancel remaining**. **Keep both** adds a number to the new filename. You can apply your choice to the remaining conflicts in that import.
 
-In Settings, **Always replace duplicate files (without prompting)** enables automatic replacement for future imports. It is **off by default**.
+In **Settings → Advanced**, **Always replace duplicate files (without prompting)** enables automatic replacement for future imports. It is **off by default**.
 
 ## Add or change destinations
 
-Click the **folder-plus icon**, choose a folder, and enter the plugin name. The location is saved in the dropdown for future use.
+Open **Settings → Destinations → Add plugin folder…**, choose a folder, and enter the plugin name. Click **Save** to keep the location in the destination dropdown for future use. Cancelling Settings discards the change.
 
-Use **Settings** to rename, edit, disable, or delete destinations and change their accepted file extensions. A destination with no extensions accepts any file when selected manually. Samples and projects can go into folders of your choice. The Scores destination is also editable.
+Use **Settings → Destinations** to search, rename, edit, disable, or delete destinations and change their accepted file extensions. **Manage destinations…** at the bottom of the main destination dropdown opens this tab directly. FL Studio root folders and detection are under **Folders**; configuration-file tools are under **Advanced**. A destination with no extensions accepts any file when selected manually. Samples and projects can go into folders of your choice. The Scores destination is also editable.
 
 ### VST3 plugins and destination updates
 
@@ -121,7 +125,9 @@ Updates add **ZGameEditor HUD fonts** as a default destination for `.ttf` and `.
 
 Folders, destinations, and preferences are saved in **config.json in the app folder**. Each copy of FL Dropper has its own settings.
 
-To reset a copy, close the app and rename its `config.json` as a backup. To move your settings to another copy, copy that file. **Settings → Open configuration** opens the configuration file after it has been saved. Keep the app in a writable folder.
+Built-in destinations come directly from FL Tools; no `defaults.json` file is needed. Updates add newly introduced destinations to your saved configuration while preserving custom folders, edited paths, disabled entries, and preferences. Once a built-in destination has been offered, deleting it keeps it deleted.
+
+To reset a copy, close the app and rename its `config.json` as a backup. To move your settings to another copy, copy that file. **Settings → Advanced → Open configuration** opens the configuration file after it has been saved. Keep the app in a writable folder.
 
 Settings from older versions stored under your user profile are not imported automatically. To keep them, copy the old `config.json` into the app folder before launching.
 
@@ -146,8 +152,10 @@ The BAT file verifies a clean checkout and matching local/remote commits, reads
 trigger **Build desktop apps**. Runs appear under that version tag, not `main`.
 If the tag already points to the same commit on GitHub, it dispatches a build
 on that tag. A tag used for different code requires a version increment.
-Windows and macOS ZIPs appear in the workflow's artifacts, named using the
-version in the pushed commit. It does not publish a GitHub Release.
+After all three platform builds succeed, tag builds publish the Windows and macOS ZIPs
+on the [Releases page](https://github.com/nfxbeats/fldropper/releases), with download links
+and generated release notes. Beta, alpha, release-candidate, and development versions
+are marked as prereleases. Manual branch builds produce Actions artifacts only.
 Use `.\build.bat --check` to verify prerequisites without creating/pushing tags
 or starting a build. Existing release tags are never moved.
 
@@ -168,8 +176,13 @@ beta version spelling. Configuration schema versions are independent.
 
 After pushing the repository, open **Actions → Build desktop apps → Run workflow**.
 The workflow builds Windows x64, macOS Apple Silicon, and macOS Intel apps with
-PyInstaller. Download your platform's ZIP from the completed run and extract
+PyInstaller. For a matching version tag, download your platform's ZIP from Releases and extract
 it once. Keep the entire Windows app folder (including
 `_internal`) or the complete Mac `.app` bundle together. Python is not required
 to run these builds. Builds are unsigned and Mac interactive behavior still
 needs verification. See [build details](.github/packaging/README.md).
+
+Release publication waits for every platform build, stages assets in a draft, and publishes
+only after the uploads succeed. Retrying a published version leaves its release and assets
+unchanged; increment the version for a new release. The workflow uses GitHub's built-in
+token with release-write permission only in its publishing job; no extra secret is required.

@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from .catalog import CATALOG_REVISION, HUD_FONT_PATH, PLUGIN_PRESETS, CHANNEL_PRESETS, PLUGIN_EXTENSIONS
+from .catalog import CATALOG_REVISION, HUD_FONT_PATH
+from fltools.catalog import (CHANNEL_LOCATIONS, GENERAL_LOCATIONS,
+                             LEARNED_PLUGIN_LOCATIONS, PLUGIN_LOCATIONS, ContentLocation)
 
 
 class ConfigError(ValueError):
@@ -56,37 +58,60 @@ class Config:
                              "always_replace_duplicates": self.always_replace_duplicates}
 
 
+def _catalog_destination(location: ContentLocation) -> Destination:
+    return Destination(location.id, location.name, list(location.extensions), location.root, location.relative_path)
+
+
 def plugin_destinations() -> list[Destination]:
-    return [Destination(f"preset-{id}", name, list(PLUGIN_EXTENSIONS.get(id, (".fst",))), "user_data",
-                        f"Presets/Plugin presets/{category}/{folder}")
-            for id, name, category, folder in PLUGIN_PRESETS]
+    return [_catalog_destination(location) for location in PLUGIN_LOCATIONS]
 
 
 def channel_destinations() -> list[Destination]:
-    return [Destination(f"channel-{id}", name, [".fst"], "fl_install", path)
-            for id, name, path in CHANNEL_PRESETS]
+    return [_catalog_destination(location) for location in CHANNEL_LOCATIONS]
+
+
+def learned_plugin_destinations() -> list[Destination]:
+    destinations = []
+    for location in LEARNED_PLUGIN_LOCATIONS:
+        destination = _catalog_destination(location)
+        # Wrapper routes use the displayed wrapper name for preset matching.
+        destination.extra = {"plugin_name": location.name,
+                             "plugin_kind": location.plugin_kind}
+        destinations.append(destination)
+    return destinations
 
 
 def default_config() -> Config:
     # Deliberately unconfigured entries are visible, editable, and never guessed.
-    return Config(destinations=[
-        Destination("piano", "Piano Roll scripts", [".pyscript", ".py"], "user_data", "Settings/Piano roll scripts"),
-        Destination("edison", "Edison audio scripts", [".pyscript", ".py"], "user_data", "Settings/Audio scripts"),
-        Destination("hardware", "MIDI hardware scripts", [".py"], "user_data", "Settings/Hardware"),
-        Destination("zge", "ZGameEditor objects (.zgeproj)", [".zgeproj"], "shared_data",
-                    "ZGameEditor Visualizer/Effects"),
-        Destination("zge-fonts", "ZGameEditor HUD fonts", [".ttf", ".zfo"], "fl_install", HUD_FONT_PATH),
-        Destination("visualizer", "Visualizer plugin presets", [".fst"], "user_data",
-                    "Presets/Plugin presets/Effects/ZGameEditor Visualizer"),
-        Destination("channel-presets", "Channel presets", [".fst"], "user_data", "Presets/Channel presets"),
-        Destination("channel-envelopes", "Channel envelopes", [".chenv"], "user_data", "Presets/Channel envelopes"),
-        Destination("mixer", "Mixer presets", [".fst"], "user_data", "Presets/Mixer presets"),
-        Destination("generator", "Generator presets", [".fst"], "user_data", "Presets/Plugin presets/Generators"),
-        Destination("effect", "Effect presets", [".fst"], "user_data", "Presets/Plugin presets/Effects"),
+    config = Config(destinations=[
+        *(_catalog_destination(location) for location in GENERAL_LOCATIONS if location.id != "scores"),
         Destination("samples", "Samples (choose an organization folder)", [".wav", ".aif", ".aiff", ".mp3", ".ogg", ".flac"]),
-        Destination("scores", "Scores", [".fsc", ".mid", ".midi"], "user_data", "Presets/Scores"),
+        *(_catalog_destination(location) for location in GENERAL_LOCATIONS if location.id == "scores"),
         Destination("projects", "FL Studio projects (choose a folder)", [".flp", ".zip"]),
-    ] + plugin_destinations() + channel_destinations(), extra={"catalog_revision": CATALOG_REVISION})
+    ] + plugin_destinations() + channel_destinations() + learned_plugin_destinations(),
+        extra={"catalog_revision": CATALOG_REVISION})
+    config.extra["known_default_destinations"] = sorted(d.id for d in config.destinations)
+    return config
+
+
+def add_missing_defaults(config: Config) -> None:
+    """Merge new built-ins while preserving edits and previously deleted entries."""
+    known = set(config.extra.get("known_default_destinations", []))
+    ids = {d.id for d in config.destinations}
+    defaults = default_config().destinations
+    for destination in defaults:
+        if destination.id in ids or destination.id in known:
+            continue
+        # Older snapshots stored learned plugin folders under random IDs. Keep
+        # their IDs, selection, custom paths and enabled state without duplicates.
+        if destination.extra.get("plugin_name") and any(
+                d.name.casefold() == destination.name.casefold() or
+                str(d.extra.get("plugin_name", "")).casefold() == destination.name.casefold()
+                for d in config.destinations):
+            continue
+        config.destinations.append(destination)
+        ids.add(destination.id)
+    config.extra["known_default_destinations"] = sorted(known | {d.id for d in defaults})
 
 
 def relative_path(value: str) -> Path:
@@ -175,6 +200,9 @@ def parse(data: dict) -> Config:
         raise ConfigError("Last selection must be a string.")
     if not isinstance(data.get("preferred_vst3_destination", ""), str):
         raise ConfigError("Preferred VST3 destination must be a destination ID string.")
+    known_defaults = data.get("known_default_destinations", [])
+    if not isinstance(known_defaults, list) or any(not isinstance(i, str) for i in known_defaults):
+        raise ConfigError("Known default destinations must be a list of destination IDs.")
     always_replace = data.get("always_replace_duplicates", False)
     if type(always_replace) is not bool:
         raise ConfigError("Always replace duplicates must be a boolean.")
@@ -186,14 +214,7 @@ def parse(data: dict) -> Config:
 
 def load(path: Path) -> Config:
     if not path.exists():
-        # Ship a portable snapshot of known routes/preferences for new copies.
-        # Existing config files never receive this snapshot over their edits.
-        defaults = Path(__file__).with_name("defaults.json")
-        if not defaults.exists():
-            return default_config()
-        config = load(defaults)
-        config.roots = {key: "" for key in config.roots}
-        return config
+        return default_config()
     try:
         config = parse(json.loads(path.read_text(encoding="utf-8")))
         # Add this catalog expansion once, without overwriting customizations or
@@ -383,6 +404,7 @@ def load(path: Path) -> Config:
             if not any(d.id == "zge-fonts" for d in config.destinations):
                 config.destinations.extend(d for d in default_config().destinations if d.id == "zge-fonts")
             config.extra["catalog_revision"] = CATALOG_REVISION
+        add_missing_defaults(config)
         return config
     except (ValueError, TypeError, KeyError, OSError) as exc:
         raise ConfigError(f"Cannot load {path}: {exc}. Original file has been preserved.") from exc

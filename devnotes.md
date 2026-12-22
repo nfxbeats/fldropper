@@ -8,6 +8,66 @@ Setup creates the app’s `.venv` and installs dependencies from `pyproject.toml
 
 Setup reuses a healthy `.venv` and automatically rebuilds an unusable one, preserving `config.json` and other app files. Close FL Dropper before rerunning setup. A `.venv` that is itself a symlink requires manual removal.
 
+## Reusable FL Tools library
+
+The `fltools` package contains the standard-library FST reader, Windows and
+macOS root discovery, and a shared catalog of known content locations. It is
+also independently installable with `python -m pip install ./fltools`.
+See [FL Tools usage and examples](fltools/README.md). FL Dropper uses the same
+discovery and built-in destination definitions while retaining its existing
+configuration and compatibility imports.
+
+## Reusable FST reader
+
+`fltools/fst.py` reads FST identity metadata using only Python's standard library.
+It has no PyFLP or Construct dependency and can also be copied as a standalone
+module into another Python project. Its existing API remains unchanged:
+
+```python
+from pathlib import Path
+from fltools import inspect_file
+
+info = inspect_file(Path("My Preset.fst"))
+if info.reason:
+    print(info.reason)
+else:
+    name = info.hosted_plugin_name or info.plugin_name
+    print(name, info.plugin_kind)
+```
+
+`inspect_bytes(data, file_size=None)` supports in-memory content and file prefixes;
+when passing a prefix, supply the full file size. `read_plugin_name(path)` and
+`plugin_name_from_bytes(data, file_size=None)` return the outer identity for
+compatibility (for example, `Fruity Wrapper`). Use `hosted_plugin_name` for the
+wrapped plugin's factory name. `display_name` / `channel_name` is a user label,
+not plugin identity. A nonempty `reason` means identification was incomplete or
+the format was unsupported; partial metadata can still be present.
+
+The reader supports channel (0x20), plugin (0x30), and mixer (0x40) containers.
+Outer event 201 holds the plugin identity; event 203 holds its display label.
+Text is ASCII before FL 11.5 and UTF-16LE thereafter. Wrapper event 212 has
+16-bit little-endian flags at offset 16; bit 4 identifies a generator. Hosted
+event 213 starts with a 32-bit marker (8, 10, or 12), followed by records with
+32-bit IDs and 64-bit lengths. Record 54 holds a UTF-8 factory name and record
+51 can hold a four-byte VST2 ID. Unknown records are skipped by length.
+These layouts are community documented; see the
+[container documentation](https://pyflp.readthedocs.io/en/latest/architecture/flp-format.html),
+[preset types](https://pyflp.readthedocs.io/en/latest/reference/project.html), and
+[wrapper metadata definitions](https://github.com/demberto/PyFLP/blob/master/pyflp/plugin.py).
+The reader implements these fields directly without importing PyFLP code.
+
+File reads are bounded to the first 64 KiB. Hosted names after a large state
+record may be unavailable. The reader never searches plugin state for names,
+loads plugins, or assumes a renamed channel is the factory identity. Mixer
+presets return the routing label `Mixer preset`, not the names of contained
+effects. Plugin parameters and nested Patcher contents are outside its scope.
+Generated fixtures cover encodings, native and hosted identities, categories,
+VST2 IDs, malformed records, prefix limits, and import without site packages.
+Validation also read all 61 FST fixtures from PyFLP's public test assets,
+identifying their channel, mixer, native-plugin, and hosted-plugin metadata
+without importing PyFLP. These samples do not establish coverage of every
+FL Studio version or plugin.
+
 ## Preset detection and routing
 
 **ZGameEditor HUD fonts** accepts `.ttf` and `.zfo`, relative to FL Studio Install Folder at `Plugins/Fruity/Effects/ZGameEditor Visualizer/Effects/HUD/fonts`. Verified read-only on Windows against installed FL Studio 2024, 2025, and 2026: the folder contains both formats, and `HUD Text.zgeproj` assigns `FontDir = FLPluginPath + "Effects/HUD/fonts/"` (or the backslash equivalent) and enumerates `*.ttf;*.zfo`. Image-Line's [ZGE font-folder discussion](https://forum.image-line.com/viewtopic.php?t=336559) confirms a separate HUD font folder; the exact path and filter were verified from the installed effect source. `.otf` and macOS font loading remain unverified. Catalog revision 18 adds the destination once for existing configurations without replacing user edits. The configured installation root supplies the selected version; no machine-specific path is shipped. Font loading inside FL Studio has not been manually tested.
@@ -64,7 +124,7 @@ Auto Detect reads script imports without running them:
 
 Drop the complete script folder or ZIP to include its `.py` helpers and resources. Script packages stay together, preserving internal paths. If you drop loose script files together from the same folder, only those selected files are grouped and copied; other files beside them are not included automatically.
 
-Unidentified scripts, helpers without an entry point, and packages containing different script types require a destination choice. Import separate script folders individually when they need different destinations. Review dependency notes in the import summary or expandable details; external and dynamic imports cannot be fully verified.
+Unidentified scripts, helpers without an entry point, and packages containing different script types require a destination choice. Import separate script folders individually when they need different destinations. Review dependency notes in the import summary or the Details dialog; external and dynamic imports cannot be fully verified.
 
 Hardware entry points must be directly inside their controller folder. ZIPs with a single enclosing controller folder are handled automatically. For deeper nesting or multiple controller folders, extract the ZIP and drop each folder containing `device_*.py`. FL Dropper flags these deeper layouts rather than automatically installing them at the wrong depth.
 
@@ -74,16 +134,20 @@ Hardware entry points must be directly inside their controller folder. ZIPs with
 
 ## Your settings
 
-Folders, custom destinations, and preferences are saved in **config.json in the app folder**, beside `run.bat` and `setup.command`. Each copy of FL Dropper has its own settings. A new directory starts with the bundled known destinations and preferences, including previously learned plugin locations. Install, Shared User Data, and User Data root paths start blank and are detected on that computer. Existing configuration files keep their own settings.
+Folders, custom destinations, and preferences are saved in **config.json in the app folder**, beside `run.bat` and `setup.command`. Each copy of FL Dropper has its own settings. FL Tools supplies the built-in destinations directly; no `defaults.json` template is needed. Install, Shared User Data, and User Data root paths start blank and are detected on that computer. On launch, newly introduced built-in destinations are added to existing settings without replacing custom folders, edited destinations, disabled entries, or preferences. Once a built-in destination has been offered, deleting it keeps it deleted. Personal plugin-name history starts empty and is saved as you use the app.
 
-To reset a copy, close the app and rename its `config.json` as a backup. To move your settings to another copy, copy that file. **Settings → Open configuration** opens the configuration file after it has been saved. Keep the app in a writable folder.
+To reset a copy, close the app and rename its `config.json` as a backup. To move your settings to another copy, copy that file. **Settings → Advanced → Open configuration** opens the configuration file after it has been saved. Keep the app in a writable folder.
 
 Settings from older versions stored under your user profile are not imported automatically. To keep them, copy the old `config.json` into the app folder before launching.
 
-First-install destinations and preferences come from `fldropper/defaults.json`, with blank root paths. `example-config.json` mirrors that portable snapshot. Existing configs retain their settings, subject to explicit catalog migrations.
+First-install destinations come from the shared FL Tools catalog, with blank root paths and no shipped `defaults.json`. `config.load` runs legacy catalog migrations, then adds missing defaults whose IDs have not previously been offered. `known_default_destinations` records offered IDs so user deletions survive subsequent launches. Existing IDs retain their paths, names, extensions, flags, and metadata; older learned plugin routes with random IDs are matched by name or plugin tag without replacing them. New configuration is persisted by the normal UI atomic-save path. `example-config.json` remains an optional legacy configuration example and is not loaded automatically. Personal plugin-name history is no longer seeded from a developer snapshot.
 
 ## Checking macOS setup without a Mac
 
 A manually triggered **macOS test** workflow is included in `.github/workflows/macos-test.yaml`. After pushing the repository to GitHub, open **Actions → macOS test → Run workflow**. It uses a real GitHub-hosted macOS runner to install dependencies, rebuild a broken environment, verify reuse and config preservation, and create a Qt window offscreen. No FL Studio installation is required. [GitHub-hosted runners](https://docs.github.com/en/actions/how-tos/manage-runners/github-hosted-runners/use-github-hosted-runners).
 
 The workflow has not been run from this Windows development machine. It tests setup using preinstalled Python, not Homebrew installation on a clean Mac or the interactive Python installer. Finder launching, macOS permission dialogs, FL Studio paths, and actual imports still need a Mac user to verify. Windows shell simulations cannot establish macOS compatibility.
+
+## Compact interface
+
+The main window keeps a fixed size and shows the destination selector, drop area, and status. Filename, progress, Cancel, Open folder, and Details controls appear when relevant. Details opens a separate, resizable dialog; opening a result folder uses the last completed import target even if the destination selection changes. Settings has Folders, Destinations, and Advanced tabs. Destination search filters names, extensions, and resolved paths. Plugin folders added in Settings remain pending until Save; Cancel discards them. The destination dropdown includes a Manage destinations action that restores the prior selection before opening Settings.

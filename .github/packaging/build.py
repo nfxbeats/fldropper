@@ -31,8 +31,6 @@ def main():
         "--workpath", str(HERE / "build" / "work"),
         "--distpath", str(OUTPUT),
         "--add-data", f"{ROOT / 'fldropper/assets'}:fldropper/assets",
-        "--add-data", f"{ROOT / 'fldropper/defaults.json'}:fldropper",
-        "--collect-all", "pyflp",
         "--icon", str(ROOT / "fldropper/assets" /
                       ("FL_Dropper.ico" if windows else "FL_Dropper.png")),
         str(HERE / "launcher.py"),

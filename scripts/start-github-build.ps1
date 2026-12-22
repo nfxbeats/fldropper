@@ -81,7 +81,7 @@ try {
         # The workflow's push.tags trigger starts the build. Do not also dispatch.
         $null = Invoke-Checked git @('push', 'origin', "refs/tags/${tag}:refs/tags/$tag")
     }
-    Write-Host "Build requested for $tag. Windows and macOS ZIPs will appear in the workflow artifacts."
+    Write-Host "Build requested for $tag. After all platform builds succeed, Windows and macOS ZIPs will be published in GitHub Releases."
     & gh run list --repo $repository --workflow pyinstaller-build.yaml --branch $tag --limit 3
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Build requested, but recent runs could not be listed.' }
     exit 0

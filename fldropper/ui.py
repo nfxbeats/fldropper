@@ -8,19 +8,19 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLayout, QLineEdit, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from . import __version__
 from .config import Config, ConfigError, Destination, default_config, default_config_path, load, parse, resolve, save
 from .branding import APP_IMAGE, WINDOW_ICON, WindowsIcons, set_windows_app_id
-from .discovery import Candidate, PluginFolderSearch, find_plugin_folders, installation_suggestions, registry_candidates, user_suggestions, validate_root
+from .discovery import Candidate, PluginFolderSearch, find_plugin_folders, root_candidates, validate_root
 from .routing import compatible, fst_package_groups, matches_plugin, package_matches, package_choices, group_loose_scripts, needs_plugin_name, is_vst3_package
 from .transfers import Cancelled, Job, Package, Result, run_jobs, safe_relative, scan, validate_target, is_link
 from .vst3 import add_missing_destinations, verified_destinations
@@ -31,10 +31,10 @@ QWidget { font-family: 'Segoe UI'; font-size: 10pt; }
 QPushButton, QComboBox, QLineEdit { padding: 7px; border: 1px solid #626262; border-radius: 5px; }
 QPushButton:hover { background: #484848; }
 QPushButton:focus, QComboBox:focus, QLineEdit:focus { border: 2px solid #ffc15a; }
-QPushButton#drop { background: #2b2b2b; border: 2px dashed #ffc15a; font-size: 20pt; min-height: 160px; }
+QPushButton#drop { background: #2b2b2b; border: 2px dashed #ffc15a; font-size: 20pt; min-height: 130px; }
 QPushButton#drop:hover { background: #404040; }
 QLabel#title { font-size: 23pt; font-weight: 600; }
-QLabel#lastDrop { color: #ffc15a; font-size: 16pt; font-weight: 600; padding: 6px 0; }
+QLabel#lastDrop { color: #ffc15a; font-size: 12pt; font-weight: 600; }
 QPushButton#detectFolders { background: #ffc15a; color: #242424; font-weight: 600; }
 QPushButton#detectFolders:hover { background: #ffd083; }
 QPushButton#detectFolders:pressed { background: #e5a53c; }
@@ -47,17 +47,6 @@ QProgressBar::chunk { background: #ffc15a; }
 
 def open_path(path: Path) -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-
-def folder_icon(add: bool = False) -> QIcon:
-    plus = '<path d="M14 11v7m-3.5-3.5h7" stroke="#ffc15a"/>' if add else ""
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-           '<g fill="none" stroke="#c2c2c2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
-           '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7h18"/>'
-           + plus + '</g></svg>')
-    pixmap = QPixmap()
-    pixmap.loadFromData(svg.encode("utf-8"), "SVG")
-    return QIcon(pixmap)
 
 
 class Worker(QThread):
@@ -96,8 +85,21 @@ class DropButton(QPushButton):
     paths = Signal(list)
 
     def __init__(self):
-        super().__init__("Drop files here\n\nor click to choose files")
+        super().__init__()
         self.setObjectName("drop")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setAccessibleName("Drop files or folders here, or click to browse")
+        text = QVBoxLayout(self)
+        title = QLabel("Drop files or folders here")
+        title.setStyleSheet("font-size: 20pt;")
+        hint = QLabel("or click to browse")
+        hint.setObjectName("muted")
+        for label in (title, hint):
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            text.addWidget(label)
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text.setSpacing(8)
         self.setAcceptDrops(True)
         self.clicked.connect(self.choose)
 
@@ -204,6 +206,17 @@ class Settings(QDialog):
         if not self.config.roots["shared_data"] and self.config.roots["user_data"]:
             self.config.roots["shared_data"] = str(Path(self.config.roots["user_data"]).parent)
         layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        folders = QWidget()
+        folders_layout = QVBoxLayout(folders)
+        self.tabs.addTab(folders, "Folders")
+        destinations = QWidget()
+        destinations_layout = QVBoxLayout(destinations)
+        self.tabs.addTab(destinations, "Destinations")
+        advanced = QWidget()
+        advanced_layout = QVBoxLayout(advanced)
+        self.tabs.addTab(advanced, "Advanced")
         form = QFormLayout()
         self.roots = {}
         for key, label in [("fl_install", "FL Studio Install Folder"), ("shared_data", "Shared User Data Folder")]:
@@ -220,15 +233,21 @@ class Settings(QDialog):
         self.roots["user_data"].setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.roots["user_data"].setWordWrap(True)
         form.addRow("User Data Folder", self.roots["user_data"])
-        layout.addLayout(form)
+        folders_layout.addLayout(form)
         detect = QPushButton("Auto detect folders")
         detect.setObjectName("detectFolders")
         self.detect_button = detect
         detect.clicked.connect(self.detect)
-        layout.addWidget(detect)
+        folders_layout.addWidget(detect)
         self.detection_status = QLabel("Empty folder fields are populated automatically; existing values are preserved.")
         self.detection_status.setWordWrap(True)
-        layout.addWidget(self.detection_status)
+        folders_layout.addWidget(self.detection_status)
+        folders_layout.addStretch()
+        self.destination_search = QLineEdit()
+        self.destination_search.setPlaceholderText("Search destinations, extensions, or folders")
+        self.destination_search.setAccessibleName("Search destinations")
+        destinations_layout.addWidget(self.destination_search)
+        self.destination_search.textChanged.connect(self.filter_destinations)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Destination", "Extensions", "Resolved folder"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -236,17 +255,22 @@ class Settings(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setWordWrap(False)
         self.table.cellDoubleClicked.connect(lambda *_: self.edit())
-        layout.addWidget(self.table)
+        destinations_layout.addWidget(self.table)
         row = QHBoxLayout()
-        for label, action in [("Add…", self.add), ("Edit…", self.edit), ("Delete", self.delete),
-                              ("Open configuration", self.open_config), ("Reload", self.reload)]:
+        for label, action in [("Add…", self.add), ("Add plugin folder…", self.add_plugin_folder),
+                              ("Edit…", self.edit), ("Delete", self.delete)]:
             button = QPushButton(label)
             button.clicked.connect(action)
             row.addWidget(button)
-        layout.addLayout(row)
+        destinations_layout.addLayout(row)
         self.always_replace = QCheckBox("Always replace duplicate files (without prompting)")
         self.always_replace.setChecked(config.always_replace_duplicates)
-        layout.addWidget(self.always_replace)
+        advanced_layout.addWidget(self.always_replace)
+        for label, action in [("Open configuration", self.open_config), ("Reload saved settings", self.reload)]:
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            advanced_layout.addWidget(button)
+        advanced_layout.addStretch()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -274,6 +298,45 @@ class Settings(QDialog):
                                        (" (VST3 default)" if self.config.extra.get("preferred_vst3_destination") == d.id else ""),
                                          ", ".join(d.extensions) or "Any file · manual only", path]):
                 self.table.setItem(row, col, QTableWidgetItem(text))
+        self.filter_destinations()
+
+    def filter_destinations(self):
+        query = self.destination_search.text().strip().casefold()
+        for row in range(self.table.rowCount()):
+            text = " ".join(self.table.item(row, col).text() for col in range(self.table.columnCount())
+                            if self.table.item(row, col))
+            self.table.setRowHidden(row, query not in text.casefold())
+
+    def add_plugin_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Choose plugin destination folder",
+                                                  self.config.roots.get("user_data", ""))
+        if not folder:
+            return
+        name, accepted = QInputDialog.getText(self, "Plugin name", "Plugin name for this location:")
+        if not accepted:
+            return
+        name = name.strip()
+        if not name:
+            QMessageBox.warning(self, "Plugin name required", "Enter a plugin name to add this location.")
+            return
+        try:
+            path = Path(folder)
+            validate_target(path, path)
+            from .catalog import PLUGIN_PRESETS, PLUGIN_EXTENSIONS
+            extensions = next((list(PLUGIN_EXTENSIONS.get(id, (".fst",)))
+                               for id, plugin, _, _ in PLUGIN_PRESETS
+                               if plugin.casefold() == name.casefold()), [".fst"])
+            destination = Destination(str(uuid.uuid4()), name, extensions, path=str(path),
+                                      extra={"plugin_name": name})
+            for kind in ("user_data", "shared_data", "fl_install"):
+                raw = self.config.roots.get(kind)
+                if raw and path.is_relative_to(Path(raw)):
+                    destination.root, destination.path = kind, path.relative_to(Path(raw)).as_posix()
+                    break
+            self.config.destinations.append(destination)
+            self.refresh()
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Location was not added", str(exc))
 
     def browse(self, edit):
         folder = QFileDialog.getExistingDirectory(self, "Select root folder", edit.text())
@@ -292,15 +355,7 @@ class Settings(QDialog):
 
     @staticmethod
     def find_candidates():
-        registered = registry_candidates() if sys.platform != "darwin" else []
-        data = [("user_data", c.path, c.source) for c in registered] if registered else [
-            ("user_data", p, "Conventional Documents suggestion") for p in user_suggestions(include_registry=False)]
-        data += [("shared_data", c.shared_root, c.source) for c in registered if c.shared_root is not None]
-        if not registered:
-            data += [("shared_data", p.parent, "Conventional shared-data parent suggestion")
-                     for kind, p, _ in list(data) if kind == "user_data" and p.name.casefold() == "fl studio"]
-        return data + [("fl_install", c.path, c.source + " · newest identifiable folder version first")
-                       for c in installation_suggestions()]
+        return root_candidates()
 
     def discovery_finished(self):
         result = self.discovery_worker.result
@@ -809,6 +864,7 @@ class MainWindow(QMainWindow):
             self.config, self.config_error = default_config(), str(exc)
         self.worker = None
         self.last_target = None
+        self.result_target = None
         self.pending_skipped = 0
         widget = QWidget()
         self.setCentralWidget(widget)
@@ -820,7 +876,7 @@ class MainWindow(QMainWindow):
         self.main_layout.setContentsMargins(24, 22, 24, 22)
         self.main_layout.setSpacing(12)
         self.controls = QWidget()
-        self.controls.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.controls.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         layout = QVBoxLayout(self.controls)
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -845,38 +901,29 @@ class MainWindow(QMainWindow):
         self.destinations = QComboBox()
         self.destinations.currentIndexChanged.connect(self.selection_changed)
         layout.addWidget(self.destinations)
-        self.last_drop_label = QLabel("No file dropped yet")
+        self.last_drop_label = QLabel()
         self.last_drop_label.setObjectName("lastDrop")
         self.last_drop_label.setTextFormat(Qt.TextFormat.PlainText)
         self.last_drop_label.setWordWrap(False)
         self.last_drop_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.last_drop_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        file_row = QHBoxLayout()
-        file_row.addWidget(self.last_drop_label, 1)
-        self.folder_button = QPushButton()
-        self.folder_button.setIcon(folder_icon(add=True))
-        self.folder_button.setToolTip("Choose folder and add a plugin location")
-        self.folder_button.setAccessibleName("Add plugin folder")
-        self.folder_button.clicked.connect(self.choose_folder)
-        self.open_button = QPushButton()
-        self.open_button.setIcon(folder_icon())
+        self.last_drop_label.hide()
+        layout.addWidget(self.last_drop_label)
+        self.open_button = QPushButton("Open folder")
         self.open_button.setToolTip("Open destination")
         self.open_button.setAccessibleName("Open destination")
         self.open_button.clicked.connect(self.open_destination)
-        for button in (self.folder_button, self.open_button):
-            button.setIconSize(QSize(24, 24))
-            button.setFixedSize(38, 38)
-            file_row.addWidget(button)
-        layout.addLayout(file_row)
+        self.open_button.hide()
         self.last_dropped_path = None
         self.drop = DropButton()
         self.drop.paths.connect(self.import_paths)
-        layout.addWidget(self.drop)
+        layout.addWidget(self.drop, 1)
         self.cancel_button = QPushButton("Cancel", widget)
         self.cancel_button.clicked.connect(self.cancel)
         self.cancel_button.setEnabled(False)
         self.cancel_button.hide()
         self.progress = QProgressBar()
+        self.progress.hide()
         self.progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
@@ -884,78 +931,50 @@ class MainWindow(QMainWindow):
         feedback.setSpacing(0)
         feedback.setContentsMargins(0, 0, 0, 0)
         feedback.addWidget(self.progress)
-        self.status = QLabel(self.config_error or "Ready. Choose Settings to configure your folders.")
+        self.status = QLabel(self.config_error or "Ready")
         self.status.setWordWrap(True)
         self.status.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         status_row = QHBoxLayout()
         status_row.setContentsMargins(0, 0, 0, 0)
         status_row.addWidget(self.status, 1)
-        self.details_button = QToolButton()
-        self.details_button.setAutoRaise(True)
-        self.details_button.setFixedSize(24, 24)
-        self.details_button.setCheckable(True)
-        self.details_button.setArrowType(Qt.ArrowType.DownArrow)
-        self.details_button.setToolTip("Show details")
-        self.details_button.setAccessibleName("Show details")
-        status_row.addWidget(self.details_button, 0, Qt.AlignmentFlag.AlignRight)
+        status_row.addWidget(self.open_button)
+        self.details_button = QPushButton("Details…")
+        self.details_button.setEnabled(False)
+        self.details_button.hide()
+        self.details_button.clicked.connect(self.show_details)
+        status_row.addWidget(self.details_button)
+        status_row.addWidget(self.cancel_button)
         feedback.addLayout(status_row)
         layout.addLayout(feedback)
+        self.details_dialog = QDialog(self)
+        self.details_dialog.setWindowTitle("Import details")
+        details_layout = QVBoxLayout(self.details_dialog)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
-        self.details.setVisible(False)
-        self.details_button.toggled.connect(self.toggle_details)
+        details_layout.addWidget(self.details)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(self.details_dialog.close)
+        details_layout.addWidget(close)
+        self.details_dialog.resize(680, 380)
+        self.details.textChanged.connect(self.update_details_button)
         self.main_layout.addWidget(self.controls)
-        self.main_layout.addWidget(self.details, 1)
-        self._adjusting_details = True
-        self._resizing_window = False
         self.refresh()
-        self.setFixedWidth(690)
-        self.ensurePolished()
-        self.main_layout.activate()
-        self.controls.setFixedHeight(max(self.controls.sizeHint().height(), self.controls.minimumSizeHint().height()))
-        self.setMinimumHeight(self.compact_height())
-        self.resize(self.width(), self.compact_height())
-        self._adjusting_details = False
-
-    def compact_height(self) -> int:
-        margins = self.main_layout.contentsMargins()
-        if self.controls.minimumHeight() == self.controls.maximumHeight():
-            return self.controls.height() + margins.top() + margins.bottom()
-        controls_layout = self.controls.layout()
-        width = self.width() - margins.left() - margins.right()
-        height = max(controls_layout.totalMinimumSize().height(), controls_layout.totalHeightForWidth(width))
-        return height + margins.top() + margins.bottom()
+        self.setFixedSize(620, 510)
 
     def showEvent(self, event):
         super().showEvent(event)
         self.native_icons.apply(int(self.winId()), self.devicePixelRatioF())
 
-    def toggle_details(self, expanded: bool):
-        self._adjusting_details = True
-        self.details.setVisible(expanded)
-        self.details_button.setArrowType(Qt.ArrowType.UpArrow if expanded else Qt.ArrowType.DownArrow)
-        label = "Hide details" if expanded else "Show details"
-        self.details_button.setToolTip(label)
-        self.details_button.setAccessibleName(label)
-        compact = self.compact_height()
-        self.main_layout.activate()
-        self.setMinimumHeight(compact)
-        if not self._resizing_window:
-            self.resize(self.width(), max(self.height(), compact + 160) if expanded else compact)
-        self._adjusting_details = False
+    def show_details(self):
+        self.details_dialog.show()
+        self.details_dialog.raise_()
+        self.details_dialog.activateWindow()
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if not hasattr(self, "_adjusting_details") or self._adjusting_details:
-            return
-        expanded = self.height() > self.compact_height() + 16
-        if expanded != self.details_button.isChecked():
-            self._resizing_window = True
-            try:
-                self.details_button.setChecked(expanded)
-            finally:
-                self._resizing_window = False
+    def update_details_button(self):
+        available = bool(self.details.toPlainText().strip())
+        self.details_button.setEnabled(available)
+        self.details_button.setVisible(available)
 
     def refresh(self):
         self.destinations.blockSignals(True)
@@ -964,12 +983,20 @@ class MainWindow(QMainWindow):
         for d in self.config.destinations:
             if d.enabled:
                 self.destinations.addItem(d.name + (" · any file, manual only" if not d.extensions else ""), d.id)
+        self.destinations.insertSeparator(self.destinations.count())
+        self.destinations.addItem("Manage destinations…", "__manage__")
         self.destinations.setCurrentIndex(max(0, self.destinations.findData(self.config.last_selection)))
         self.destinations.blockSignals(False)
         self.selection_changed()
 
     def selection_changed(self):
         selection = self.destinations.currentData()
+        if selection == "__manage__":
+            self.destinations.blockSignals(True)
+            self.destinations.setCurrentIndex(max(0, self.destinations.findData(self.config.last_selection)))
+            self.destinations.blockSignals(False)
+            self.settings(destinations=True)
+            return
         self.config.last_selection = selection or "auto"
         self.last_target = None
         try:
@@ -989,10 +1016,12 @@ class MainWindow(QMainWindow):
         except (ValueError, OSError) as exc:
             self.status.setText(str(exc))
             self.destinations.setToolTip(str(exc))
-        self.open_button.setEnabled(self.last_target is not None)
+        self.open_button.setEnabled(self.result_target is not None)
 
-    def settings(self):
+    def settings(self, destinations=False):
         dialog = Settings(self.config, self.config_path, self)
+        if destinations:
+            dialog.tabs.setCurrentIndex(1)
         if dialog.exec():
             self.config, self.config_error = dialog.config, ""
             self.refresh()
@@ -1092,30 +1121,6 @@ class MainWindow(QMainWindow):
             message += " Choose " + ", ".join(unresolved) + " in Settings."
         self.status.setText(message)
 
-    def choose_folder(self):
-        if self.worker:
-            return
-        if self.config_error:
-            QMessageBox.warning(self, "Repair configuration first", self.config_error)
-            return
-        folder = QFileDialog.getExistingDirectory(self, "Choose plugin destination folder", self.config.roots.get("user_data", ""))
-        if not folder:
-            return
-        name, accepted = QInputDialog.getText(self, "Plugin name", "Plugin name for this location:")
-        if not accepted:
-            return
-        name = name.strip()
-        if not name:
-            QMessageBox.warning(self, "Plugin name required", "Enter a plugin name to add this location.")
-            return
-        try:
-            path = Path(folder)
-            validate_target(path, path)
-            self.add_plugin_location(name, path, select=True)
-            self.status.setText(f"Added {name}. Ready to copy presets to this location.")
-        except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Location was not added", str(exc))
-
     def add_plugin_location(self, name: str, path: Path, *, select: bool = False, plugin_kind: str | None = None):
         from .catalog import PLUGIN_PRESETS, PLUGIN_EXTENSIONS
         validate_target(path, path)
@@ -1142,13 +1147,15 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def open_destination(self):
-        if self.last_target:
-            open_path(self.last_target)
+        if self.result_target:
+            open_path(self.result_target)
 
     def set_busy(self, busy: bool):
-        for widget in (self.drop, self.folder_button, self.settings_button, self.destinations):
+        for widget in (self.drop, self.settings_button, self.destinations):
             widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
+        self.cancel_button.setVisible(busy)
+        self.progress.setVisible(busy)
         self.progress.setRange(0, 0 if busy else 1)
         self.progress.setValue(0 if busy else 1)
 
@@ -1175,6 +1182,9 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Repair configuration first", self.config_error)
             return
         self.last_dropped_path = paths[-1].absolute()
+        self.result_target = None
+        self.open_button.hide()
+        self.last_drop_label.show()
         label = "Score/MIDI file" if self.last_dropped_path.suffix.casefold() in (".fsc", ".mid", ".midi") else "Detecting plugin…"
         self.last_drop_label.setText(f"{label}: {self.last_dropped_path.name}")
         self.last_drop_label.setToolTip(self.last_drop_label.text())
@@ -1245,6 +1255,7 @@ class MainWindow(QMainWindow):
             self.last_drop_label.setToolTip(self.last_drop_label.text())
         if isinstance(result, Exception):
             self.status.setText("Inspection cancelled." if isinstance(result, Cancelled) else str(result))
+            self.details.appendPlainText(self.status.text())
             return
         packages, errors, search = result
         self.scan_errors = errors
@@ -1487,11 +1498,19 @@ class MainWindow(QMainWindow):
     def transferred(self, result):
         if isinstance(result, Exception):
             self.status.setText(f"Transfer stopped: {result}")
+            self.details.appendPlainText(self.status.text())
             return
         result.skipped += self.pending_skipped
         result.failed += len(self.scan_errors)
-        self.status.setText(f"{result.copied} copied · {result.skipped} skipped · {result.cancelled} cancelled · {result.failed} failed")
+        summary = [f"{result.copied} copied"]
+        summary.extend(f"{count} {label}" for count, label in
+                       ((result.skipped, "skipped"), (result.cancelled, "cancelled"), (result.failed, "failed")) if count)
+        self.status.setText(" · ".join(summary))
         self.details.appendPlainText("\n".join(result.details))
+        if result.copied:
+            self.result_target = self.last_target
+            self.open_button.setEnabled(True)
+            self.open_button.show()
 
     def cancel(self):
         if self.worker:
@@ -1529,6 +1548,7 @@ def create_application():
     for role, color in [(QPalette.ColorRole.Window, "#343434"), (QPalette.ColorRole.WindowText, "#eeeeee"),
                         (QPalette.ColorRole.Base, "#272727"), (QPalette.ColorRole.AlternateBase, "#3c3c3c"),
                         (QPalette.ColorRole.Text, "#eeeeee"), (QPalette.ColorRole.Button, "#404040"),
+                        (QPalette.ColorRole.PlaceholderText, "#aaaaaa"),
                         (QPalette.ColorRole.ButtonText, "#eeeeee"), (QPalette.ColorRole.Highlight, "#75603c"),
                         (QPalette.ColorRole.HighlightedText, "#ffffff"), (QPalette.ColorRole.ToolTipBase, "#404040"),
                         (QPalette.ColorRole.ToolTipText, "#eeeeee")]:

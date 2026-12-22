@@ -32,6 +32,7 @@ def test_non_plugin_copy_has_neutral_or_content_specific_label(tmp_path, filenam
     save(config, config_path)
     window = MainWindow(config_path)
     try:
+        size = window.size()
         window.import_paths([source])
         deadline = time.monotonic() + 10
         while window.worker is not None and time.monotonic() < deadline:
@@ -42,6 +43,11 @@ def test_non_plugin_copy_has_neutral_or_content_specific_label(tmp_path, filenam
         assert (target / filename).read_bytes() == source.read_bytes()
         assert window.last_drop_label.text() == f"{label}: {filename}"
         assert "Plugin not identified" not in window.details.toPlainText()
+        assert not window.last_drop_label.isHidden()
+        assert window.progress.isHidden() and window.cancel_button.isHidden()
+        assert not window.open_button.isHidden()
+        assert window.result_target == target
+        assert window.size() == size
     finally:
         window.close()
         app.processEvents()
